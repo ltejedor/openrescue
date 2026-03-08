@@ -123,6 +123,26 @@ Output:
   <answer>DOWN</answer>
 ```
 
+## Training Results
+
+### Grid World (4x4, Qwen2.5-VL-3B)
+
+96 episodes across 2 epochs. The model achieves a 33% goal rate — well above the ~6% random baseline for a 4x4 grid. It learns to use `<think>` reasoning and picks correct directions when close to the goal, but struggles with the UP/DOWN coordinate mapping from far positions.
+
+![Grid World Training Results](assets/gridworld_training_results.png)
+
+### Map Navigation (5x5, Terrain Matching)
+
+40 episodes with randomized start and goal positions across 25 terrain types. The model achieves 20% goal rate — 5x above the ~4% random baseline — by visually matching terrain textures between the target close-up and the full map. This is a genuinely hard task: the model must identify a terrain type from a small reference image, locate it on the map, and navigate to it.
+
+![Map Training Results](assets/map_training_results.png)
+
+### Comparison
+
+![Training Comparison](assets/training_comparison.png)
+
+The grid world task is easier (smaller grid, visual goal on the map) so it achieves higher goal rates. The map task requires cross-image visual matching which is significantly harder, but the model still performs well above random chance — showing genuine visual reasoning capability.
+
 ## Setup
 
 ```bash
