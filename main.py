@@ -6,6 +6,9 @@ Run with viz:  OpenEnv/.venv/bin/python main.py --render
 
 Drone forest:  OpenEnv/.venv/bin/python main.py --drone-forest
                OpenEnv/.venv/bin/python main.py --drone-forest --render
+
+SmolVLM:       OpenEnv/.venv/bin/python main.py --drone-forest --policy smolvlm --render
+Data collect:  OpenEnv/.venv/bin/python main.py --drone-forest --collect --episodes 5
 """
 
 import argparse
@@ -73,20 +76,29 @@ def simple_drone_policy(observation):
 
 
 def run_headless(env, state, domain, task, num_episodes=3, max_steps=200,
-                 drone_mode=False):
+                 drone_mode=False, policy_fn=None, collector=None):
     """Run episodes without visualization."""
     for ep in range(num_episodes):
-        result = env.reset(domain_name=domain, task_name=task)
+        result = env.reset(domain_name=domain, task_name=task,
+                           render=(collector is not None))
         total_reward = 0.0
+        if collector:
+            collector.start_episode()
 
         for step in range(max_steps):
-            if drone_mode:
+            if policy_fn:
+                values = policy_fn(result.observation)
+            elif drone_mode:
                 values = simple_drone_policy(result.observation)
             else:
                 values = random_policy(result.observation, state.action_spec)
             action = DMControlAction(values=values)
             result = env.step(action)
             total_reward += result.reward or 0.0
+
+            if collector:
+                collector.record_step(result.observation, values,
+                                      result.reward or 0.0, result.done)
 
             if drone_mode and step % 50 == 0:
                 obs = result.observation.observations
@@ -100,10 +112,12 @@ def run_headless(env, state, domain, task, num_episodes=3, max_steps=200,
                 break
 
         print(f"Episode {ep + 1}: steps={step + 1}, reward={total_reward:.2f}")
+        if collector:
+            collector.save_episode()
 
 
 def run_visual(env, state, domain, task, num_episodes=3, max_steps=500,
-               drone_mode=False):
+               drone_mode=False, policy_fn=None, collector=None):
     """Run episodes with a live pygame window showing rendered frames."""
     import pygame
     from PIL import Image
@@ -117,7 +131,8 @@ def run_visual(env, state, domain, task, num_episodes=3, max_steps=500,
     result = env.reset(domain_name=domain, task_name=task, render=True)
     if result.observation.pixels is None:
         print("Server did not return pixels. Falling back to headless mode.")
-        run_headless(env, state, domain, task, num_episodes, max_steps, drone_mode)
+        run_headless(env, state, domain, task, num_episodes, max_steps,
+                     drone_mode, policy_fn, collector)
         return
 
     frame = decode_frame(result.observation.pixels)
@@ -129,6 +144,9 @@ def run_visual(env, state, domain, task, num_episodes=3, max_steps=500,
     pygame.display.set_caption(f"{title}  |  ESC to quit, R to reset")
     clock = pygame.time.Clock()
     font = pygame.font.Font(None, 28)
+
+    if collector:
+        collector.start_episode()
 
     running = True
     ep = 0
@@ -152,7 +170,9 @@ def run_visual(env, state, domain, task, num_episodes=3, max_steps=500,
             break
 
         # --- Policy ---
-        if drone_mode:
+        if policy_fn:
+            values = policy_fn(result.observation)
+        elif drone_mode:
             values = simple_drone_policy(result.observation)
         else:
             values = random_policy(result.observation, state.action_spec)
@@ -162,6 +182,10 @@ def run_visual(env, state, domain, task, num_episodes=3, max_steps=500,
         result = env.step(action)
         total_reward += result.reward or 0.0
         step += 1
+
+        if collector:
+            collector.record_step(result.observation, values,
+                                  result.reward or 0.0, result.done)
 
         # Draw frame
         if result.observation.pixels:
@@ -184,11 +208,15 @@ def run_visual(env, state, domain, task, num_episodes=3, max_steps=500,
         # Episode boundary
         if result.done or step >= max_steps:
             print(f"Episode {ep + 1}: steps={step}, reward={total_reward:.2f}")
+            if collector:
+                collector.save_episode()
             ep += 1
             if ep < num_episodes:
                 result = env.reset(domain_name=domain, task_name=task, render=True)
                 total_reward = 0.0
                 step = 0
+                if collector:
+                    collector.start_episode()
 
     pygame.quit()
 
@@ -202,6 +230,10 @@ def main():
     parser.add_argument("--max-steps", type=int, default=500, help="Max steps per episode")
     parser.add_argument("--drone-forest", action="store_true",
                         help="Use drone forest navigation environment")
+    parser.add_argument("--policy", choices=["simple", "smolvlm"], default="simple",
+                        help="Policy to use for drone mode (default: simple)")
+    parser.add_argument("--collect", action="store_true",
+                        help="Record episode data to drone_data/")
     args = parser.parse_args()
 
     # Override domain/task for drone-forest mode
@@ -210,6 +242,20 @@ def main():
         args.task = "navigate"
         if args.max_steps == 500:
             args.max_steps = 1000
+
+    # Set up policy function
+    policy_fn = None
+    if args.drone_forest and args.policy == "smolvlm":
+        from smolvlm_policy import SmolVLMPolicy
+        vlm = SmolVLMPolicy()
+        policy_fn = vlm.predict
+        args.render = True  # SmolVLM needs pixels
+
+    # Set up data collector
+    collector = None
+    if args.collect:
+        from data_collector import DataCollector
+        collector = DataCollector()
 
     print(f"Connecting to {HF_SPACE_URL}...")
     env = DMControlEnv(base_url=HF_SPACE_URL).sync()
@@ -225,10 +271,12 @@ def main():
 
         if args.render:
             run_visual(env, state, args.domain, args.task, args.episodes,
-                       args.max_steps, drone_mode=args.drone_forest)
+                       args.max_steps, drone_mode=args.drone_forest,
+                       policy_fn=policy_fn, collector=collector)
         else:
             run_headless(env, state, args.domain, args.task, args.episodes,
-                         args.max_steps, drone_mode=args.drone_forest)
+                         args.max_steps, drone_mode=args.drone_forest,
+                         policy_fn=policy_fn, collector=collector)
 
     print("Done.")
 

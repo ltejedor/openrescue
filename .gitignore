@@ -1,2 +1,32 @@
-OpenEnv
-dm_control_env
+# Submodules / separate repos
+OpenEnv/
+dm_control_env/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# macOS
+.DS_Store
+
+# Training outputs (logs, checkpoints, model weights)
+gridworld_grpo_*/
+map_grpo_*/
+drone_grpo_*/
+
+# Collected episode data
+drone_data/
+gridworld_data/
+
+# Preview images (generated, not source)
+preview_map.png
+preview_target.png
+
+# Model weights
+*.bin
+*.safetensors
+
+# IDE
+.vscode/
+.idea/
