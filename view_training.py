@@ -239,21 +239,6 @@ class TrainingViewer:
 
         # --- Draw the full map (left side) ---
         map_img = self.game_map.render_full_map(agent_pos)
-        # Also draw goal marker (red circle) on the map
-        from PIL import ImageDraw
-        draw = ImageDraw.Draw(map_img)
-        gr, gc = goal_pos
-        gx = rc = gc * CELL_PX + CELL_PX // 2
-        gy = gr * CELL_PX + CELL_PX // 2
-        r = 10
-        draw.ellipse([gx - r - 1, gy - r - 1, gx + r + 1, gy + r + 1], outline=(255, 50, 50), width=2)
-        try:
-            from PIL import ImageFont
-            gfont = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 12)
-        except Exception:
-            gfont = None
-        draw.text((gx - 3, gy - 6), "G", fill=(255, 50, 50), font=gfont)
-
         map_surface = pil_to_surface(map_img)
         map_x = self.PADDING
         map_y = self.PADDING

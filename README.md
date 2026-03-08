@@ -41,6 +41,8 @@ python train_map_grpo.py --preview   # see the map
 python train_map_grpo.py --render    # train with visual output
 ```
 
+![Map Navigation Training](assets/map-grid.png)
+
 **Terrain types:** grass, water, forest, sand, buildings, rocks, farmland, swamp, snow, dirt, flowers, mud, pavement, gravel, moss, marsh, clay, ice, lava, meadow, hedge, concrete, cobblestone, field, pond
 
 ### 3. Grid World Policy Comparison (`main_gridworld.py`)
